@@ -1,0 +1,55 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">SyncDoc</string>
+    <string name="login_title">Connexion à SyncDoc</string>
+    <string name="login_intro">Connectez-vous à votre serveur SyncDoc pour synchroniser vos fichiers.</string>
+    <string name="server">Adresse du serveur</string>
+    <string name="server_hint">cloud.exemple.fr</string>
+    <string name="username">Utilisateur</string>
+    <string name="password">Mot de passe</string>
+    <string name="login">Se connecter</string>
+    <string name="login_missing">Remplissez tous les champs.</string>
+    <string name="login_unreachable">Serveur injoignable : vérifiez l\'adresse et la connexion.</string>
+    <string name="login_ssl">Erreur de certificat HTTPS.</string>
+    <string name="share_target">Ajouter à SyncDoc</string>
+    <string name="channel_name">Synchronisation</string>
+
+    <string name="sync_now">Synchroniser</string>
+    <string name="home">SyncDoc</string>
+    <string name="empty">Dossier vide.\nPartagez des fichiers vers SyncDoc ou utilisez « Importer ».</string>
+    <string name="permission_text">SyncDoc a besoin d\'accéder aux fichiers pour synchroniser le dossier SyncDoc de votre téléphone.</string>
+    <string name="permission_grant">Autoriser</string>
+    <string name="no_app">Aucune application pour ouvrir ce fichier</string>
+
+    <string name="status_waiting">En attente de synchronisation</string>
+    <string name="status_queued">Synchronisation demandée…</string>
+    <string name="status_syncing">Synchronisation…</string>
+    <string name="status_ok">À jour</string>
+    <string name="status_partial">%d élément(s) en échec, nouvel essai bientôt</string>
+    <string name="status_paused">Interrompu, reprise automatique</string>
+    <string name="status_offline">Serveur injoignable</string>
+    <string name="status_need_permission">Autorisation d\'accès aux fichiers requise</string>
+
+    <string name="act_share">Partager…</string>
+    <string name="act_link">Copier un lien public</string>
+    <string name="act_rename">Renommer</string>
+    <string name="act_delete">Supprimer</string>
+    <string name="delete_confirm">Supprimer « %s » sur tous vos appareils ?\n(Récupérable 30 jours depuis la corbeille du serveur.)</string>
+    <string name="link_copied">Lien copié dans le presse-papiers</string>
+    <string name="link_failed">Lien impossible : %s</string>
+    <string name="failed">Opération impossible</string>
+
+    <string name="menu_import">Importer</string>
+    <string name="menu_web">Ouvrir l\'interface web</string>
+    <string name="menu_wifi">Synchro auto en Wi-Fi uniquement</string>
+    <string name="menu_logout">Se déconnecter</string>
+    <string name="logout_confirm">La synchronisation s\'arrêtera sur ce téléphone. Les fichiers locaux sont conservés.</string>
+
+    <string name="conflict_title">Conflit de modification</string>
+    <string name="conflict_text">Ces fichiers ont été modifiés ici et ailleurs. Votre version a été conservée sous un nouveau nom :</string>
+
+    <plurals name="imported">
+        <item quantity="one">%d fichier ajouté à SyncDoc</item>
+        <item quantity="other">%d fichiers ajoutés à SyncDoc</item>
+    </plurals>
+</resources>
