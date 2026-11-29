@@ -1,0 +1,85 @@
+name: Build APK
+
+# Builds the release APK on every push / PR (downloadable artifact).
+# On a version tag vX.Y.Z, publishes it in a GitHub Release.
+#
+# Optional signing with your own key (otherwise the debug key is used):
+#   secret ANDROID_KEYSTORE_BASE64   base64 of the .jks file  (base64 -w0 release.jks)
+#   secret ANDROID_STORE_PASSWORD
+#   secret ANDROID_KEY_ALIAS
+#   secret ANDROID_KEY_PASSWORD
+#
+# The sync engine integration test runs against the server image from Docker Hub
+# (variable DOCKERHUB_USERNAME, defaults to the GitHub owner); it is skipped if
+# the image is not available yet.
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - uses: gradle/actions/setup-gradle@v4
+
+      - id: version
+        run: |
+          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then v="${GITHUB_REF_NAME#v}"; else v="0.0.${GITHUB_RUN_NUMBER}"; fi
+          echo "version=$v" >> "$GITHUB_OUTPUT"
+
+      - name: Start a SyncDoc server for the integration test
+        continue-on-error: true
+        run: |
+          docker run -d --name syncdoc -p 8080:8080 \
+            -e SYNCDOC_ADMIN_USER=admin -e SYNCDOC_ADMIN_PASSWORD=password123 \
+            docker.io/${{ vars.DOCKERHUB_USERNAME || github.repository_owner }}/syncdoc-server:latest
+          for i in $(seq 1 30); do curl -fs http://localhost:8080/healthz && break; sleep 1; done
+          curl -fs http://localhost:8080/healthz
+          echo "SYNCDOC_TEST_URL=http://localhost:8080" >> "$GITHUB_ENV"
+
+      - name: Signing key
+        env:
+          KEYSTORE: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+        if: env.KEYSTORE != ''
+        run: |
+          echo "$KEYSTORE" | base64 -d > "$RUNNER_TEMP/release.jks"
+          echo "SIGNING_KEYSTORE_FILE=$RUNNER_TEMP/release.jks" >> "$GITHUB_ENV"
+
+      - name: Test & build
+        env:
+          SYNCDOC_TEST_USER: admin
+          SYNCDOC_TEST_PASSWORD: password123
+          VERSION_NAME: ${{ steps.version.outputs.version }}
+          VERSION_CODE: ${{ github.run_number }}
+          SIGNING_STORE_PASSWORD: ${{ secrets.ANDROID_STORE_PASSWORD }}
+          SIGNING_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          SIGNING_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          chmod +x gradlew
+          ./gradlew --no-daemon testReleaseUnitTest assembleRelease
+          mkdir -p dist
+          cp app/build/outputs/apk/release/app-release.apk "dist/SyncDoc-${VERSION_NAME}.apk"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: SyncDoc-android-${{ steps.version.outputs.version }}
+          path: dist/SyncDoc-*.apk
+
+      - name: Release
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: dist/SyncDoc-*.apk
+          generate_release_notes: true
