@@ -81,6 +81,9 @@ class SyncEngine(
     private val shouldStop: () -> Boolean = { false },
 ) {
     val conflicts = ArrayList<String>()
+    /** Set when the account was moved to another server folder during this run. */
+    var newServerRoot: String? = null
+        private set
     val changedLocal = ArrayList<String>() // downloaded files, for the media scanner
     var failures = 0
         private set
@@ -156,7 +159,19 @@ class SyncEngine(
         }
         while (true) {
             val r = api.changes(st.cursor)
-            if (r.reset) { st.cursor = 0; continue }
+            if (r.reset) {
+                st.cursor = 0
+                if (r.rootChanged) {
+                    // What we knew describes the old server folder: forget it so local files
+                    // are merged into the new one (same → recognised, different → conflict
+                    // copy, others uploaded). Nothing local is deleted.
+                    st.files.clear()
+                    st.retry.clear()
+                    st.save()
+                    newServerRoot = r.root
+                }
+                continue
+            }
             for (ch in r.changes) {
                 tick()
                 try {

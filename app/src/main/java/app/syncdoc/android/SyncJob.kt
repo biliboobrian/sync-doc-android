@@ -91,6 +91,7 @@ class SyncJob : JobService() {
                         MediaScannerConnection.scanFile(ctx, engine.changedLocal.toTypedArray(), null, null)
                     }
                     if (engine.conflicts.isNotEmpty()) notifyConflicts(ctx, engine.conflicts)
+                    engine.newServerRoot?.let { notifyRootChanged(ctx, it) }
                 }
                 return if (engine.failures > 0) {
                     p.setStatus(ctx.getString(R.string.status_partial, engine.failures), error = true, done = true)
@@ -116,6 +117,23 @@ class SyncJob : JobService() {
             } finally {
                 lock.unlock()
             }
+        }
+
+        private fun notifyRootChanged(ctx: Context, root: String) {
+            ensureChannel(ctx)
+            val pi = PendingIntent.getActivity(
+                ctx, 0, Intent(ctx, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE
+            )
+            val text = ctx.getString(R.string.root_changed_text, root)
+            val n = Notification.Builder(ctx, CHANNEL_ID)
+                .setSmallIcon(R.drawable.ic_cloud)
+                .setContentTitle(ctx.getString(R.string.root_changed_title))
+                .setContentText(text)
+                .setStyle(Notification.BigTextStyle().bigText(text))
+                .setContentIntent(pi)
+                .setAutoCancel(true)
+                .build()
+            runCatching { ctx.getSystemService(NotificationManager::class.java).notify(2, n) }
         }
 
         private fun notifyConflicts(ctx: Context, names: List<String>) {

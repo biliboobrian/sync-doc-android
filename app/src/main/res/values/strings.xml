@@ -46,6 +46,8 @@
     <string name="logout_confirm">La synchronisation s\'arrêtera sur ce téléphone. Les fichiers locaux sont conservés.</string>
 
     <string name="conflict_title">Conflit de modification</string>
+    <string name="root_changed_title">Dossier du serveur modifié</string>
+    <string name="root_changed_text">Votre compte synchronise maintenant le dossier « %1$s ». Vos fichiers locaux y sont fusionnés.</string>
     <string name="conflict_text">Ces fichiers ont été modifiés ici et ailleurs. Votre version a été conservée sous un nouveau nom :</string>
 
     <plurals name="imported">

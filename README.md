@@ -20,6 +20,8 @@ est utilisé, pour `FileProvider`. Android 8.0 (API 26) minimum.
 - Menu **Importer** : choisir des fichiers dans n'importe quelle source (Téléchargements, Drive…) et les copier dans le dossier courant.
 - Dans le menu **Partager** de toutes les applications, l'entrée **« Ajouter à SyncDoc »** dépose les fichiers dans SyncDoc.
 - Une notification signale chaque conflit (votre version est gardée sous `nom (conflit Pixel 8 2026-11-29 14h35).ext`).
+- Si un administrateur attribue un autre dossier serveur au compte, l'appli le détecte, le signale par une notification
+  et resynchronise entièrement : les fichiers du téléphone sont fusionnés dans le nouveau dossier, sans suppression.
 - Thème clair et sombre automatique.
 
 ## Algorithme
@@ -39,7 +41,7 @@ et à mesure. Si Android interrompt la tâche, elle reprend là où elle s'étai
 |---|---|
 | Accès à tous les fichiers (`MANAGE_EXTERNAL_STORAGE`) | lire et écrire le dossier SyncDoc partagé avec les autres apps (demandée au premier lancement) |
 | Internet / état du réseau | parler au serveur, respecter l'option Wi-Fi seulement |
-| Notifications | signaler les conflits |
+| Notifications | signaler les conflits et les changements de dossier serveur |
 | Démarrage | reprogrammer la synchronisation après un redémarrage |
 
 > Google Play limite `MANAGE_EXTERNAL_STORAGE`. Pour un usage auto-hébergé (APK installé directement ou F-Droid),
