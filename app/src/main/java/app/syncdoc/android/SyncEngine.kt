@@ -24,6 +24,8 @@ class SyncState private constructor(private val file: File) {
     var cursor = 0L
     val files = HashMap<String, FileState>()
     val retry = HashMap<String, Entry>()
+    /** The user's rights as last sent by the server (null: no restriction). */
+    var perms: Perms? = null
 
     fun save() {
         val f = JSONObject()
@@ -32,6 +34,7 @@ class SyncState private constructor(private val file: File) {
         for ((p, e) in retry) r.put(p, JSONObject().put("path", e.path).put("dir", e.dir).put("size", e.size)
             .put("mtime", e.mtime).put("hash", e.hash).put("deleted", e.deleted).put("seq", e.seq))
         val j = JSONObject().put("server", server).put("root", root).put("cursor", cursor).put("files", f).put("retry", r)
+        perms?.let { j.put("perms", it.toJson()) }
         val tmp = File(file.path + ".tmp")
         tmp.writeText(j.toString())
         Files.move(tmp.toPath(), file.toPath(), StandardCopyOption.REPLACE_EXISTING)
@@ -57,6 +60,7 @@ class SyncState private constructor(private val file: File) {
                     }
                     val r = j.optJSONObject("retry") ?: JSONObject()
                     for (k in r.keys()) s.retry[k] = Entry.from(r.getJSONObject(k))
+                    s.perms = Perms.from(j.optJSONObject("perms"))
                 }
             }
             s.server = server
@@ -84,6 +88,10 @@ class SyncEngine(
     val changedLocal = ArrayList<String>() // downloaded files, for the media scanner
     var failures = 0
         private set
+    /** Local changes left aside because they are in read-only folders. */
+    var readOnly = 0
+        private set
+    val perms: Perms get() = st.perms ?: Perms.UNRESTRICTED
     private var opsSinceSave = 0
 
     class StoppedException : IOException("interrompu")
@@ -156,7 +164,7 @@ class SyncEngine(
         }
         while (true) {
             val r = api.changes(st.cursor)
-            if (r.reset) { st.cursor = 0; continue }
+            r.perms?.let { st.perms = it }
             for (ch in r.changes) {
                 tick()
                 try {
@@ -165,9 +173,28 @@ class SyncEngine(
                     fail(ch.path, e); st.retry[ch.path] = ch
                 }
             }
+            if (r.reset) reconcile(r.changes.mapTo(HashSet()) { it.path }, r.restore)
             st.cursor = r.cursor
             if (!r.more) return
             st.save()
+        }
+    }
+
+    /**
+     * Handles what a full snapshot no longer mentions. After a change of rights
+     * it is gone for us: removed locally unless edited here. After a server
+     * restore it was lost by the server: forgotten, so the push uploads it again.
+     */
+    private fun reconcile(present: Set<String>, restore: Boolean) {
+        for (p in st.files.keys.filter { it !in present }.sortedDescending()) {
+            tick()
+            if (restore) { st.files.remove(p); continue }
+            val ch = Entry(p, false, 0, 0, "", true, 0)
+            try {
+                applyRemoteDelete(ch, local(p), st.files[p])
+            } catch (e: Exception) {
+                fail(p, e); st.retry[p] = ch
+            }
         }
     }
 
@@ -263,12 +290,14 @@ class SyncEngine(
         for (p in gone.filter { st.files[it]?.dir == false }) {
             tick()
             val s = st.files[p] ?: continue
+            if (!perms.canRemove(p)) { restore(p, s); kept.add(p); continue }
             progress("✕ " + p.substringAfterLast('/'))
             try {
                 api.delete(p, s.hash)
                 st.files.remove(p)
             } catch (e: ApiException) {
                 when {
+                    e.code == 403 -> { restore(p, s); kept.add(p) }
                     e.code == 404 -> st.files.remove(p)
                     e.code == 409 && e.current != null && !e.current.dir -> {
                         // changed on the server meanwhile: restore it instead of deleting
@@ -285,13 +314,30 @@ class SyncEngine(
         for (p in gone.filter { st.files[it]?.dir == true }.sortedDescending()) {
             if (st.files[p] == null || kept.any { it.startsWith("$p/") }) continue
             tick()
+            if (!perms.canRemove(p)) { readOnly++; local(p).mkdirs(); continue } // read-only: put it back
             try {
                 api.delete(p, null); st.forgetTree(p)
             } catch (e: ApiException) {
-                if (e.code == 404) st.forgetTree(p) else fail(p, e)
+                when (e.code) {
+                    404 -> st.forgetTree(p)
+                    403 -> { readOnly++; local(p).mkdirs() }
+                    else -> fail(p, e)
+                }
             } catch (e: Exception) {
                 fail(p, e)
             }
+        }
+    }
+
+    /** Brings back the server version of a file deleted or edited in a read-only folder. */
+    private fun restore(p: String, s: FileState) {
+        readOnly++
+        android.util.Log.i(TAG, "$p: read-only, server version restored")
+        st.files.remove(p) // recorded again by the download
+        try {
+            download(Entry(p, false, s.size, s.mtime, s.hash, false, 0), local(p))
+        } catch (e: Exception) {
+            fail(p, e)
         }
     }
 
@@ -316,10 +362,12 @@ class SyncEngine(
             if (f.isDirectory) {
                 val s = st.files[p]
                 if (s == null || !s.dir) {
+                    if (!perms.canWrite(p)) { readOnly++; markSeenTree(p, seen); continue } // stays local
                     try {
                         api.mkdir(p); st.files[p] = FileState(true)
                     } catch (e: Exception) {
-                        fail(p, e); markSeenTree(p, seen); continue
+                        if (e is ApiException && e.code == 403) readOnly++ else fail(p, e)
+                        markSeenTree(p, seen); continue
                     }
                 }
                 walk(f, seen)
@@ -334,14 +382,23 @@ class SyncEngine(
         val mtime = f.lastModified()
         if (s != null && !s.dir && s.size == f.length() && s.mtime == mtime) return
         if (System.currentTimeMillis() - mtime < 2000) return // probably still being written
+        val writable = perms.canWrite(p)
+        if (!writable && (s == null || s.dir)) { readOnly++; return } // new file in a read-only folder
         val hash = Api.hashFile(f)
         if (s != null && !s.dir && s.hash == hash) { record(p, f, hash); return }
+        if (!writable && s != null) {
+            // edited in a read-only folder: keep the edit as a copy, put the server version back
+            conflictRename(f)
+            restore(p, s)
+            return
+        }
         val base = if (s != null && !s.dir) s.hash else ""
         progress("↑ " + f.name)
         try {
             api.upload(p, f, mtime, hash, base)
             record(p, f, hash)
         } catch (e: ApiException) {
+            if (e.code == 403) { readOnly++; return } // rights changed since the pull
             val cur = e.current
             if (e.code != 409 || cur == null || cur.dir || cur.deleted) throw e
             if (cur.hash == hash) { record(p, f, hash); return }

@@ -29,7 +29,8 @@ class ShareActivity : Activity() {
                 else intent.getParcelableArrayListExtra<Uri>(Intent.EXTRA_STREAM))?.let { uris.addAll(it) }
         }
         val app = applicationContext
-        val root = p.root
+        // the root is read-only for non-admins: shared files then go to the home folder
+        val root = if (p.perms.canWrite("") || p.username.isEmpty()) p.root else java.io.File(p.root, p.username)
         thread {
             val n = uris.count { MainActivity.copyInto(app, it, root) != null }
             SyncJob.runNow(app)

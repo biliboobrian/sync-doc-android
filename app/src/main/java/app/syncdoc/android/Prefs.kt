@@ -31,6 +31,11 @@ class Prefs(ctx: Context) {
             ?: File(Environment.getExternalStorageDirectory(), "SyncDoc").absolutePath
         set(v) = sp.edit().putString("folder", v).apply()
 
+    /** The user's rights, saved after each sync for the file browser. */
+    var perms: Perms
+        get() = runCatching { Perms.from(org.json.JSONObject(sp.getString("perms", "")!!)) }.getOrNull() ?: Perms.UNRESTRICTED
+        set(v) = sp.edit().putString("perms", v.toJson().toString()).apply()
+
     val configured get() = server.isNotEmpty() && token.isNotEmpty()
     val root get() = File(folder)
 
@@ -47,7 +52,7 @@ class Prefs(ctx: Context) {
     }
 
     fun logout() {
-        sp.edit().remove("token").remove("status").remove("lastSync").putBoolean("syncing", false).apply()
+        sp.edit().remove("token").remove("status").remove("lastSync").remove("perms").putBoolean("syncing", false).apply()
     }
 }
 

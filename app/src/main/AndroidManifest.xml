@@ -32,6 +32,11 @@
         </activity>
 
         <activity
+            android:name=".MediaViewerActivity"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden"
+            android:theme="@style/Theme.SyncDoc.Viewer" />
+
+        <activity
             android:name=".LoginActivity"
             android:label="@string/login_title"
             android:windowSoftInputMode="adjustResize" />

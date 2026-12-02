@@ -1,6 +1,6 @@
 # SyncDoc pour Android
 
-Client Android pour [sync-doc-server](../sync-doc-server). L'**APK fait environ 85 Ko** : application en Kotlin avec les vues
+Client Android pour [sync-doc-server](../sync-doc-server). L'**APK fait environ 100 Ko** : application en Kotlin avec les vues
 natives d'Android, sans AppCompat, Material, WorkManager ni bibliothèque réseau. Seul `androidx.core`
 est utilisé, pour `FileProvider`. Android 8.0 (API 26) minimum.
 
@@ -14,11 +14,28 @@ est utilisé, pour `FileProvider`. Android 8.0 (API 26) minimum.
   - avec le bouton **Synchroniser** ;
   - automatiquement toutes les 15 min via `JobScheduler`, en **Wi-Fi seulement** par défaut (option du menu).
     Les tâches survivent au redémarrage.
-- L'écran principal est un explorateur du dossier synchronisé :
-  - **appui** : ouvrir un dossier, ou ouvrir un fichier avec l'application adaptée ;
-  - **appui long** : partager, copier un **lien public**, renommer, supprimer.
-- Menu **Importer** : choisir des fichiers dans n'importe quelle source (Téléchargements, Drive…) et les copier dans le dossier courant.
-- Dans le menu **Partager** de toutes les applications, l'entrée **« Ajouter à SyncDoc »** dépose les fichiers dans SyncDoc.
+- L'écran principal est un explorateur du dossier synchronisé, avec des miniatures pour les photos et vidéos :
+  - **appui** : ouvrir un dossier, une photo ou une vidéo dans la visionneuse intégrée, ou un autre fichier avec
+    l'application adaptée ;
+  - **appui long** : partager, copier un **lien public**, renommer, supprimer (selon vos droits, 🔒 = lecture seule).
+- **Visionneuse photo et vidéo** : elle fonctionne hors ligne, puisque les fichiers sont locaux.
+  - Glisser à gauche ou à droite pour passer d'un média du dossier à l'autre ; glisser vers le bas pour fermer.
+  - Pincer ou toucher deux fois pour zoomer.
+  - Les GIF et WebP animés sont lus.
+  - Les vidéos se lisent avec les contrôles de lecture.
+  - Les boutons ⤴ Partager et ⋮ Ouvrir avec… sont disponibles.
+- Menu **Importer** : choisir des fichiers dans n'importe quelle source (Téléchargements, Drive…) et les copier dans
+  le dossier courant. À la racine, sans droit d'écriture, ils vont dans votre dossier personnel.
+- Dans le menu **Partager** de toutes les applications, l'entrée **« Ajouter à SyncDoc »** dépose les fichiers dans
+  SyncDoc : à la racine pour un administrateur, sinon dans votre dossier personnel.
+- **Dossiers en lecture seule** (droits donnés sur le serveur) : ils sont synchronisés normalement, mais rien n'y est envoyé.
+  - Une modification locale est gardée sous forme de copie `(conflit …)`, puis l'original est restauré.
+  - Une suppression locale est annulée.
+  - Un nouveau fichier reste uniquement local.
+
+  L'état l'indique : « À jour · N modification(s) non envoyée(s) : dossier en lecture seule ». Si un accès est
+  retiré, les fichiers concernés disparaissent de l'appareil, sauf ceux modifiés localement.
+
 - Une notification signale chaque conflit (votre version est gardée sous `nom (conflit Pixel 8 2026-11-29 14h35).ext`).
 - Thème clair et sombre automatique.
 
@@ -63,8 +80,11 @@ Installation : `adb install app/build/outputs/apk/release/app-release.apk`, ou c
 
 ## Tests
 
-Le moteur de synchronisation tourne sur la JVM. Son test d'intégration fait travailler deux clients contre un vrai
-serveur : création, modification, conflit, déplacement, suppression et garde-fou anti-suppression massive.
+Le moteur de synchronisation tourne sur la JVM. Ses tests d'intégration tournent contre un vrai serveur, avec un
+compte administrateur :
+
+- deux clients : création, modification, conflit, déplacement, suppression et garde-fou anti-suppression massive ;
+- un dossier partagé en lecture seule, puis en écriture, puis retiré.
 
 ```sh
 docker run -d --name sdtest -p 18080:8080 -e SYNCDOC_ADMIN_USER=admin -e SYNCDOC_ADMIN_PASSWORD=password123 syncdoc-server
@@ -77,6 +97,8 @@ SYNCDOC_TEST_URL=http://<ip>:18080 SYNCDOC_TEST_USER=admin SYNCDOC_TEST_PASSWORD
 app/src/main/java/app/syncdoc/android/
   Api.kt            client REST (HttpURLConnection + org.json)
   SyncEngine.kt     synchronisation bidirectionnelle + état persistant
+  Perms.kt          droits de l'utilisateur (lecture seule / écriture par dossier)
+  MediaViewerActivity.kt, ZoomImageView.kt, Media.kt   visionneuse photo/vidéo, miniatures
   SyncJob.kt        planification JobScheduler, notifications
   MainActivity.kt   explorateur, actions, menu
   LoginActivity.kt  connexion

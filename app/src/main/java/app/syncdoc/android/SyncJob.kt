@@ -87,6 +87,7 @@ class SyncJob : JobService() {
                 try {
                     engine.run()
                 } finally {
+                    state.perms?.let { p.perms = it }
                     if (engine.changedLocal.isNotEmpty()) {
                         MediaScannerConnection.scanFile(ctx, engine.changedLocal.toTypedArray(), null, null)
                     }
@@ -96,7 +97,9 @@ class SyncJob : JobService() {
                     p.setStatus(ctx.getString(R.string.status_partial, engine.failures), error = true, done = true)
                     true
                 } else {
-                    p.setStatus(ctx.getString(R.string.status_ok), done = true)
+                    val msg = if (engine.readOnly > 0) ctx.getString(R.string.status_ok_readonly, engine.readOnly)
+                        else ctx.getString(R.string.status_ok)
+                    p.setStatus(msg, done = true)
                     false
                 }
             } catch (e: SyncEngine.StoppedException) {

@@ -23,6 +23,7 @@ import android.webkit.MimeTypeMap
 import android.widget.BaseAdapter
 import android.widget.Button
 import android.widget.EditText
+import android.widget.ImageView
 import android.widget.ListView
 import android.widget.TextView
 import android.widget.Toast
@@ -39,10 +40,11 @@ class MainActivity : Activity() {
     private lateinit var list: ListView
     private val adapter = FilesAdapter()
     private var cwd: File? = null
+    private var perms = Perms.UNRESTRICTED
 
     private val listener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
         if (key == "status" || key == "syncing") showStatus()
-        if (key == "lastSync") reload()
+        if (key == "lastSync" || key == "perms") reload()
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -117,12 +119,14 @@ class MainActivity : Activity() {
     private fun relPath(f: File) = f.absolutePath.removePrefix(prefs.root.absolutePath).trimStart('/')
 
     private fun reload() {
+        perms = prefs.perms
         val d = dir()
         val files = d.listFiles()?.filter { !SyncEngine.ignored(it.name) && !it.name.startsWith(".") }
             ?.sortedWith(compareBy<File>({ !it.isDirectory }, { it.name.lowercase(Locale.ROOT) })).orEmpty()
         adapter.set(files)
         val rel = relPath(d)
-        pathText.text = if (rel.isEmpty()) getString(R.string.home) else "‹  " + rel.replace("/", "  ›  ")
+        pathText.text = (if (rel.isEmpty()) getString(R.string.home) else "‹  " + rel.replace("/", "  ›  ")) +
+            (if (perms.canWrite(rel)) "" else "   🔒 " + getString(R.string.read_only))
         pathText.setOnClickListener { if (cwd != null) goUp() }
         actionBar?.setDisplayHomeAsUpEnabled(cwd != null)
     }
@@ -140,6 +144,7 @@ class MainActivity : Activity() {
 
     private fun open(f: File) {
         if (f.isDirectory) { cwd = f; reload(); return }
+        if (Media.isMedia(f)) { MediaViewerActivity.open(this, adapter.items, f); return }
         val uri = FileProvider.getUriForFile(this, "$packageName.files", f)
         val i = Intent(Intent.ACTION_VIEW).setDataAndType(uri, mimeOf(f)).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
         try {
@@ -160,8 +165,12 @@ class MainActivity : Activity() {
             add(R.string.act_share) { shareFile(f) }
             add(R.string.act_link) { publicLink(f) }
         }
-        add(R.string.act_rename) { rename(f) }
-        add(R.string.act_delete) { delete(f) }
+        // the server refuses changes in read-only folders: do not offer them
+        if (perms.canRemove(relPath(f))) {
+            add(R.string.act_rename) { rename(f) }
+            add(R.string.act_delete) { delete(f) }
+        }
+        if (labels.isEmpty()) { toast(getString(R.string.read_only_folder)); return }
         AlertDialog.Builder(this).setTitle(f.name).setItems(labels.toTypedArray()) { _, w -> acts[w]() }.show()
     }
 
@@ -216,7 +225,7 @@ class MainActivity : Activity() {
     override fun onOptionsItemSelected(item: MenuItem): Boolean {
         when (item.itemId) {
             android.R.id.home -> goUp()
-            1 -> startActivityForResult(
+            1 -> if (importTarget() == null) toast(getString(R.string.read_only_folder)) else startActivityForResult(
                 Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*")
                     .putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true), 1
             )
@@ -250,11 +259,19 @@ class MainActivity : Activity() {
         val uris = mutableListOf<Uri>()
         data.clipData?.let { c -> for (i in 0 until c.itemCount) uris.add(c.getItemAt(i).uri) }
         data.data?.let { if (uris.isEmpty()) uris.add(it) }
-        val target = dir()
+        val target = importTarget() ?: return
         thread {
             val n = uris.count { copyInto(applicationContext, it, target) != null }
             runOnUiThread { toast(resources.getQuantityString(R.plurals.imported, n, n)); reload(); SyncJob.runNow(this) }
         }
+    }
+
+    /** Where imported files go: the current folder, or the home folder if the root is read-only. */
+    private fun importTarget(): File? {
+        val d = dir()
+        if (perms.canWrite(relPath(d))) return d
+        if (cwd == null && prefs.username.isNotEmpty()) return File(prefs.root, prefs.username)
+        return null
     }
 
     private fun requestStorage() {
@@ -277,8 +294,11 @@ class MainActivity : Activity() {
 
     // ---------- list ----------
 
+    private val thumbPx by lazy { (44 * resources.displayMetrics.density).toInt() * 2 }
+
     inner class FilesAdapter : BaseAdapter() {
-        private var items: List<File> = emptyList()
+        var items: List<File> = emptyList()
+            private set
         fun set(l: List<File>) { items = l; notifyDataSetChanged() }
         override fun getCount() = items.size
         override fun getItem(position: Int) = items[position]
@@ -287,11 +307,24 @@ class MainActivity : Activity() {
         override fun getView(position: Int, convertView: View?, parent: ViewGroup): View {
             val v = convertView ?: LayoutInflater.from(parent.context).inflate(R.layout.item_file, parent, false)
             val f = items[position]
-            v.findViewById<TextView>(R.id.icon).text = iconFor(f)
+            val icon = v.findViewById<TextView>(R.id.icon)
+            val thumb = v.findViewById<ImageView>(R.id.thumb)
+            icon.text = iconFor(f)
+            icon.visibility = View.VISIBLE
+            v.findViewById<View>(R.id.play).visibility = if (Media.isVideo(f)) View.VISIBLE else View.GONE
+            if (Media.isMedia(f)) {
+                thumb.visibility = View.VISIBLE
+                Media.loadThumb(f, thumbPx, thumb) { thumb.visibility = View.GONE }
+            } else {
+                thumb.visibility = View.GONE
+                thumb.tag = null
+                thumb.setImageDrawable(null)
+            }
             v.findViewById<TextView>(R.id.name).text = f.name
             val date = DateUtils.formatDateTime(parent.context, f.lastModified(),
                 DateUtils.FORMAT_SHOW_DATE or DateUtils.FORMAT_SHOW_TIME or DateUtils.FORMAT_ABBREV_MONTH)
-            v.findViewById<TextView>(R.id.details).text = if (f.isDirectory) date else humanSize(f.length()) + " · " + date
+            val lock = if (perms.canWrite(relPath(f))) "" else "🔒 "
+            v.findViewById<TextView>(R.id.details).text = lock + if (f.isDirectory) date else humanSize(f.length()) + " · " + date
             return v
         }
     }

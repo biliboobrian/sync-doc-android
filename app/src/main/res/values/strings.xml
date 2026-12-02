@@ -25,6 +25,13 @@
     <string name="status_queued">Synchronisation demandée…</string>
     <string name="status_syncing">Synchronisation…</string>
     <string name="status_ok">À jour</string>
+    <string name="status_ok_readonly">À jour · %d modification(s) non envoyée(s) : dossier en lecture seule</string>
+    <string name="read_only">Lecture seule</string>
+    <string name="read_only_folder">Ce dossier est en lecture seule</string>
+    <string name="viewer_close">Fermer</string>
+    <string name="viewer_open_with">Ouvrir avec…</string>
+    <string name="viewer_cannot_show">Impossible d\'afficher cette image.</string>
+    <string name="viewer_cannot_play">Impossible de lire cette vidéo sur cet appareil.\nEssayez « Ouvrir avec… ».</string>
     <string name="status_partial">%d élément(s) en échec, nouvel essai bientôt</string>
     <string name="status_paused">Interrompu, reprise automatique</string>
     <string name="status_offline">Serveur injoignable</string>

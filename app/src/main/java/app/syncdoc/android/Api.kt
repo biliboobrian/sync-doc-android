@@ -27,7 +27,15 @@ data class Entry(
     }
 }
 
-class Changes(val cursor: Long, val more: Boolean, val reset: Boolean, val changes: List<Entry>)
+/**
+ * A page of the change feed. [reset]: [changes] is a full snapshot of what the
+ * user can see (rights changed; or server restored from a backup if [restore]).
+ * [perms] is null with servers older than 0.2 (no rights).
+ */
+class Changes(
+    val cursor: Long, val more: Boolean, val reset: Boolean, val restore: Boolean,
+    val changes: List<Entry>, val perms: Perms?,
+)
 
 open class ApiException(val code: Int, message: String, val current: Entry? = null) : IOException(message)
 class UnauthorizedException : ApiException(401, "Session expirée, reconnectez-vous")
@@ -94,7 +102,7 @@ class Api(base: String, private val token: String?) {
         val arr = j.optJSONArray("changes")
         val list = ArrayList<Entry>(arr?.length() ?: 0)
         if (arr != null) for (i in 0 until arr.length()) list.add(Entry.from(arr.getJSONObject(i)))
-        return Changes(j.optLong("cursor"), j.optBoolean("more"), j.optBoolean("reset"), list)
+        return Changes(j.optLong("cursor"), j.optBoolean("more"), j.optBoolean("reset"), j.optBoolean("restore"), list, Perms.from(j))
     }
 
     /** Streams the file into [out] and returns the SHA-256 of the received bytes. */
